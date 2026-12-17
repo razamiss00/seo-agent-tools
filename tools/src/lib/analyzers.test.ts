@@ -1194,6 +1194,42 @@ describe("competitor analyzer", () => {
     assert.equal(checkStatus(result, "Word count"), "pass");
   });
 
+  it("judges title length by closeness to 30-60, not raw length (#247)", async (t) => {
+    const longTitle = "x".repeat(200);
+    const longTitlePage = GOOD_HTML.replace(
+      "<title>SEO Audit Guide: Fix Technical Issues Fast</title>",
+      `<title>${longTitle}</title>`,
+    );
+    // Your 42-char title is in range; the competitor's 200-char title
+    // would be truncated, so you win the row despite being shorter.
+    let restore = installFetchStub(
+      goodPageRoutes({ "https://example.org/": { status: 200, body: longTitlePage } }),
+    );
+    t.after(restore);
+    let result = await runSeoCheck("competitor", { url: `${ORIGIN}/`, url2: "https://example.org/" });
+    assert.equal(checkStatus(result, "Title length"), "pass");
+    assert.match(
+      result.checks.find((c) => c.label === "Title length")?.detail ?? "",
+      /You: 42 · Competitor: 200 \(aim for 30-60\) — you're ahead\./,
+    );
+    restore();
+
+    // Reversed: your over-long title loses to an in-range competitor.
+    restore = installFetchStub({
+      "https://example.org/": { status: 200, body: GOOD_HTML },
+    });
+    t.after(restore);
+    result = await runAnalyzer("competitor", makeFetchResult(longTitlePage), {
+      url: `${ORIGIN}/`,
+      url2: "https://example.org/",
+    });
+    assert.equal(checkStatus(result, "Title length"), "fail");
+    assert.match(
+      result.checks.find((c) => c.label === "Title length")?.detail ?? "",
+      /competitor is ahead\./,
+    );
+  });
+
   it("flags trailing rows when your page loses to a stronger competitor (37 vs 100)", async (t) => {
     const restore = installFetchStub({
       "https://example.org/": { status: 200, body: GOOD_HTML },
