@@ -2476,11 +2476,24 @@ async function analyzeCompetitor(url: string, page: FetchResult, url2: string): 
       `You: ${fmt(av)} · Competitor: ${fmt(bv)}${tie ? " — tied." : win ? " — you're ahead." : " — competitor is ahead."}`,
     );
   };
+  // Title length is judged by closeness to the 30-60 char range the
+  // on-page rubric rewards, not by raw length: a 200-char title that
+  // search results truncate must not beat a well-sized 50-char one
+  // (#247). Distance is 0 inside the range.
+  const titleDist = (n: number) => (n < 30 ? 30 - n : n > 60 ? n - 60 : 0);
+  const aTitleDist = titleDist(a.titleLen);
+  const bTitleDist = titleDist(b.titleLen);
+  const titleCheck = mk(
+    "Title length",
+    aTitleDist <= bTitleDist ? "pass"
+      : aTitleDist - bTitleDist <= Math.max(1, Math.round(Math.max(aTitleDist, bTitleDist) * 0.25)) ? "warn" : "fail",
+    `You: ${a.titleLen} · Competitor: ${b.titleLen} (aim for 30-60)${aTitleDist === bTitleDist ? " — tied." : aTitleDist < bTitleDist ? " — you're ahead." : " — competitor is ahead."}`,
+  );
   const checks: WCheck[] = [
     mk("Overall score", a.score >= b.score ? "pass" : "warn", `Your page scores ${a.score}/100 vs the competitor's ${b.score}/100 on the same on-page rubric.`, 3),
     cmp("Response time", a.ms, b.ms, false, (n) => `${n.toLocaleString()} ms`),
     cmp("Word count", a.words, b.words, true, (n) => n.toLocaleString()),
-    cmp("Title length", a.titleLen, b.titleLen, true),
+    titleCheck,
     mk("Meta description", a.descLen > 0 && b.descLen === 0 ? "pass" : a.descLen === 0 ? "fail" : "pass", `You: ${a.descLen} chars · Competitor: ${b.descLen} chars.`),
     mk("H1 headings", a.h1 === 1 ? "pass" : "warn", `You: ${a.h1} H1 · Competitor: ${b.h1} H1 (exactly one each is ideal).`),
     cmp("H2 sections", a.h2, b.h2),
